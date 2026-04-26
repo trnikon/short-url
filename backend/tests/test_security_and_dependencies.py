@@ -131,7 +131,7 @@ def test_get_current_admin_accepts_cookie_token(settings) -> None:
     auth_service = AuthService(settings)
     token = auth_service.authenticate("admin", "admin123")
 
-    payload = get_current_admin(make_request({settings.security.auth_cookie_name: token or ""}), None, auth_service)
+    payload = get_current_admin(make_request({settings.auth.cookie_name: token or ""}), None, auth_service)
 
     assert payload["sub"] == "admin"
 

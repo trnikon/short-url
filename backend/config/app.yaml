@@ -13,6 +13,8 @@ database:
   max_overflow: 20
   pool_timeout: 30
   pool_pre_ping: true
+  replica_pool_size: 5
+  replica_max_overflow: 10
 
 security:
   jwt_algorithm: "HS256"
@@ -52,3 +54,7 @@ observability:
 logging:
   level: "INFO"
 
+sharding:
+  enabled: false
+  num_shards: 1
+  strategy: "hash"

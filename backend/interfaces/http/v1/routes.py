@@ -17,6 +17,8 @@ from backend.interfaces.http.v1.dependencies import (
     get_current_user_optional,
     get_rate_limiter,
     get_url_service,
+    get_url_read_service,
+    get_url_write_service,
     get_user_repository,
     get_user_service,
     get_analytics_service,
@@ -142,7 +144,7 @@ async def register_v1(
 async def shorten_v1(
     request: Request,
     payload: ShortenRequest,
-    service: UrlService = Depends(get_url_service),
+    service: UrlService = Depends(get_url_write_service),   # Phase 3: write engine
     user: dict | None = Depends(get_current_user_optional),
     rate_limiter: DistributedRateLimiter = Depends(get_rate_limiter),
 ) -> UrlResponse:
@@ -181,7 +183,7 @@ async def shorten_v1(
 async def expand_v1(
     code: str,
     request: Request,
-    service: UrlService = Depends(get_url_service),
+    service: UrlService = Depends(get_url_read_service),     # Phase 3: read replica
     analytics_service: AnalyticsService = Depends(get_analytics_service),
 ) -> ExpandResponse:
     """
@@ -209,7 +211,7 @@ async def expand_v1(
 
 @router.get("/urls", response_model=list[UrlResponse])
 async def list_urls_v1(
-    service: UrlService = Depends(get_url_service),
+    service: UrlService = Depends(get_url_read_service),     # Phase 3: read replica
     user: dict = Depends(require_role("admin")),
 ) -> list[UrlResponse]:
     """
@@ -222,7 +224,7 @@ async def list_urls_v1(
 @router.delete("/urls/{code}", response_model=UrlResponse)
 async def expire_url_v1(
     code: str,
-    service: UrlService = Depends(get_url_service),
+    service: UrlService = Depends(get_url_write_service),   # Phase 3: write engine
     user: dict = Depends(require_role("admin")),
 ) -> UrlResponse:
     """
@@ -315,4 +317,87 @@ async def delete_user_v1(
         return {"message": f"User {user.username} deleted"}
 
     raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to delete user")
+
+
+# ============================================================================
+# Phase 3: Observability & Health Endpoints
+# ============================================================================
+
+
+@router.get("/health", include_in_schema=True)
+async def health_v1() -> dict:
+    """
+    Detailed health check including replica & shard information.
+    Returns status of primary DB, replicas, Redis, and current shard topology.
+    """
+    from backend.infrastructure.db.shard_router import get_shard_router
+    from backend.infrastructure.cache.client import get_redis, get_event_queue
+    from sqlalchemy import text
+    from backend.infrastructure.db.session import WriteSessionLocal, _replica_session_factories
+
+    errors: list[str] = []
+
+    # Primary DB check
+    try:
+        async with WriteSessionLocal() as s:
+            await s.execute(text("SELECT 1"))
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"primary_db: {exc}")
+
+    # Replica checks
+    replica_statuses = []
+    for i, factory in enumerate(_replica_session_factories):
+        try:
+            async with factory() as s:
+                await s.execute(text("SELECT 1"))
+            replica_statuses.append({"replica": i, "status": "ok"})
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"replica_{i}: {exc}")
+            replica_statuses.append({"replica": i, "status": "error", "detail": str(exc)})
+
+    # Redis check
+    redis = get_redis()
+    redis_ok = False
+    if redis:
+        try:
+            await redis.ping()
+            redis_ok = True
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"redis: {exc}")
+
+    # Queue size (non-blocking)
+    queue_size: int | None = None
+    eq = get_event_queue()
+    if eq:
+        try:
+            queue_size = await eq.queue_size()
+        except Exception:  # noqa: BLE001
+            pass
+
+    # Shard topology
+    router = get_shard_router()
+    shard_info = router.shard_info()
+
+    response = {
+        "status": "unhealthy" if errors else "ok",
+        "primary_db": "error" if any("primary_db" in e for e in errors) else "ok",
+        "replicas": replica_statuses,
+        "redis": redis_ok,
+        "analytics_queue_size": queue_size,
+        "shards": shard_info,
+    }
+    if errors:
+        response["errors"] = errors
+    return response
+
+
+@router.get("/shards", response_model=list[dict])
+async def shard_info_v1(
+    admin_user: dict = Depends(require_role("admin")),
+) -> list[dict]:
+    """Return the current shard topology. Admin only."""
+    from backend.infrastructure.db.shard_router import get_shard_router
+    return get_shard_router().shard_info()
+
+
 

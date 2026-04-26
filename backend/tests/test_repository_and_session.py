@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from backend.infrastructure.db.models import UrlModel
 from backend.infrastructure.observability.metrics import DB_COMMITS_TOTAL, DB_ROLLBACKS_TOTAL, DB_SESSIONS_TOTAL
 from backend.infrastructure.db.repository import UrlRepository
-from backend.infrastructure.db.session import get_db_session, init_db
+from backend.infrastructure.db.session import get_write_session, init_db
 
 
 def metric_value(metric, sample_name: str, labels: dict[str, str] | None = None) -> float:
@@ -97,7 +97,7 @@ async def test_repository_get_active_by_original_url_ignores_expired_and_manual(
 
 
 @pytest.mark.asyncio
-async def test_get_db_session_yields_async_session(monkeypatch) -> None:
+async def test_get_write_session_yields_async_session(monkeypatch) -> None:
     before_sessions = metric_value(DB_SESSIONS_TOTAL, "url_shortener_db_sessions_total")
     engine = create_async_engine(
         "sqlite+aiosqlite:///:memory:",
@@ -105,9 +105,9 @@ async def test_get_db_session_yields_async_session(monkeypatch) -> None:
         poolclass=StaticPool,
     )
     factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-    monkeypatch.setattr("backend.infrastructure.db.session.AsyncSessionLocal", factory)
+    monkeypatch.setattr("backend.infrastructure.db.session.WriteSessionLocal", factory)
 
-    generator = get_db_session()
+    generator = get_write_session()
     session = await anext(generator)
     try:
         assert isinstance(session, AsyncSession)
@@ -119,7 +119,7 @@ async def test_get_db_session_yields_async_session(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_get_db_session_rolls_back_on_error(monkeypatch) -> None:
+async def test_get_write_session_rolls_back_on_error(monkeypatch) -> None:
     before_rollbacks = metric_value(DB_ROLLBACKS_TOTAL, "url_shortener_db_rollbacks_total")
     engine = create_async_engine(
         "sqlite+aiosqlite:///:memory:",
@@ -127,9 +127,9 @@ async def test_get_db_session_rolls_back_on_error(monkeypatch) -> None:
         poolclass=StaticPool,
     )
     factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-    monkeypatch.setattr("backend.infrastructure.db.session.AsyncSessionLocal", factory)
+    monkeypatch.setattr("backend.infrastructure.db.session.WriteSessionLocal", factory)
 
-    generator = get_db_session()
+    generator = get_write_session()
     await anext(generator)
     with pytest.raises(RuntimeError, match="boom"):
         await generator.athrow(RuntimeError("boom"))
@@ -145,7 +145,7 @@ async def test_init_db_creates_tables(monkeypatch) -> None:
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    monkeypatch.setattr("backend.infrastructure.db.session.engine", engine)
+    monkeypatch.setattr("backend.infrastructure.db.session._write_engine", engine)
 
     try:
         await init_db()

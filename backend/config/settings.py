@@ -24,6 +24,9 @@ class DatabaseConfig(BaseModel):
     max_overflow: int = Field(default=20, ge=0)
     pool_timeout: int = Field(default=30, ge=1)
     pool_pre_ping: bool = True
+    # Read replica pool can be smaller since reads are fast with Redis cache
+    replica_pool_size: int = Field(default=5, ge=1)
+    replica_max_overflow: int = Field(default=10, ge=0)
 
 
 class SecurityConfig(BaseModel):
@@ -75,6 +78,12 @@ class LoggingConfig(BaseModel):
     level: str = "INFO"
 
 
+class ShardingConfig(BaseModel):
+    enabled: bool = False
+    num_shards: int = Field(default=1, ge=1, le=64)
+    strategy: str = "hash"  # "hash" | "range"
+
+
 class YamlConfig(BaseModel):
     app: AppConfig
     database: DatabaseConfig
@@ -84,16 +93,26 @@ class YamlConfig(BaseModel):
     rate_limit: RateLimitConfig
     observability: ObservabilityConfig
     logging: LoggingConfig
+    sharding: ShardingConfig = Field(default_factory=ShardingConfig)
 
 
 class EnvSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/url_shortener"
+    # Comma-separated list of read-replica URLs.  Empty string = no replicas.
+    read_replica_urls: str = ""
     jwt_secret_key: str = "dev-secret-key"
     admin_username: str = "admin"
     admin_password: str = "admin123"
     redis_url: str = ""
+
+    @property
+    def read_replica_list(self) -> list[str]:
+        """Return the list of read-replica URLs (may be empty)."""
+        if not self.read_replica_urls:
+            return []
+        return [u.strip() for u in self.read_replica_urls.split(",") if u.strip()]
 
 
 class Settings(BaseModel):
@@ -106,6 +125,7 @@ class Settings(BaseModel):
     observability: ObservabilityConfig
     logging: LoggingConfig
     env: EnvSettings
+    sharding: ShardingConfig = Field(default_factory=ShardingConfig)
 
 
 def get_project_root() -> Path:
@@ -134,5 +154,6 @@ def get_settings() -> Settings:
         observability=yaml_config.observability,
         logging=yaml_config.logging,
         env=env_config,
+        sharding=yaml_config.sharding,
     )
 

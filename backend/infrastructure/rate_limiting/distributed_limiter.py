@@ -116,9 +116,9 @@ class DistributedRateLimiter:
 
             return True
         except Exception as exc:  # noqa: BLE001
-            # If Redis fails, fail open (allow request) to maintain availability
+            # If Redis fails, deny the request to prevent unmetered access
             logger.error(f"Rate limiter error: {exc}", extra={"endpoint": endpoint})
-            return True
+            return False
 
     async def get_remaining(
         self,

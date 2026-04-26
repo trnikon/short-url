@@ -63,7 +63,8 @@ def test_get_settings_loads_yaml_and_env(monkeypatch) -> None:
     assert loaded.logging.level == "INFO"
     assert "http://localhost:8080" in loaded.cors.allow_origins
     assert loaded.cors.allow_credentials is True
-    assert loaded.security.auth_cookie_name == "url_shortener_session"
+    assert loaded.security.jwt_algorithm == "HS256"
+    assert loaded.auth.cookie_name == "url_shortener_session"
     assert loaded.rate_limit.login == "5/minute"
     assert loaded.rate_limit.shorten == "30/minute"
     assert loaded.env.database_url == "sqlite+aiosqlite:///override.db"

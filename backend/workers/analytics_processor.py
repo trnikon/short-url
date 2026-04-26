@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING
 
 from backend.config.settings import get_settings
 from backend.infrastructure.cache.client import get_event_queue, init_redis, close_redis
-from backend.infrastructure.db.session import get_db_session, init_db
+from backend.infrastructure.db.session import get_write_session, init_db
 from backend.infrastructure.db.analytics_repository import AnalyticsRepository
 from backend.application.analytics_service import AnalyticsService
 from backend.infrastructure.observability.logging import configure_logging, get_logger
@@ -64,7 +64,7 @@ class AnalyticsWorker:
         try:
             while self.running:
                 # Get a database session
-                async for session in get_db_session():  # type: ignore[misc]
+                async for session in get_write_session():  # type: ignore[misc]
                     # Process events
                     analytics_repo = AnalyticsRepository(session)
                     processed = await analytics_service.process_events(

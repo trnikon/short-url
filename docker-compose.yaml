@@ -5,16 +5,47 @@ services:
       POSTGRES_DB: url_shortener
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Enable WAL for logical/streaming replication
+      POSTGRES_INITDB_ARGS: "--wal-level=replica"
     ports:
       - "5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Phase 3: Read Replica ────────────────────────────────────────────────
+  # Uncomment to activate a real streaming replica.
+  # Set READ_REPLICA_URLS=postgresql+asyncpg://postgres:${POSTGRES_PASSWORD}@db-replica:5432/url_shortener
+  # in the backend environment block below.
+  #
+  # db-replica:
+  #   image: postgres:16-alpine
+  #   environment:
+  #     POSTGRES_DB: url_shortener
+  #     POSTGRES_USER: postgres
+  #     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  #   ports:
+  #     - "5433:5432"
+  #   volumes:
+  #     - pg_replica_data:/var/lib/postgresql/data
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
 
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   backend:
     build:
@@ -25,11 +56,33 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD}@db:5432/url_shortener
       REDIS_URL: redis://redis:6379/0
+      # Phase 3: uncomment and set when db-replica is active
+      # READ_REPLICA_URLS: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD}@db-replica:5432/url_shortener
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     ports:
       - "8000:8000"
+
+  # ── Phase 2: Analytics Worker ─────────────────────────────────────────────
+  analytics-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: python -m backend.workers.analytics_processor
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD}@db:5432/url_shortener
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
 
   frontend:
     build:
@@ -69,4 +122,5 @@ services:
 
 volumes:
   pg_data:
+  # pg_replica_data:   # uncomment with db-replica service
   grafana_data:

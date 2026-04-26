@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 
 from backend.config.settings import (
     AppConfig,
+    AuthConfig,
     CorsConfig,
     DatabaseConfig,
     EnvSettings,
@@ -18,19 +19,12 @@ from backend.config.settings import (
     RateLimitConfig,
     SecurityConfig,
     Settings,
+    ShardingConfig,
 )
 from backend.infrastructure.db.base import Base
 from backend.infrastructure.db.models import UrlModel
 
 
-@pytest.fixture(autouse=True)
-def reset_rate_limit_storage() -> None:
-    """Reset the shared in-memory rate-limit counter between tests so counts do not leak."""
-    from backend.interfaces.http.main import limiter  # noqa: PLC0415
-
-    storage = getattr(limiter, "_storage", None)
-    if storage is not None and hasattr(storage, "reset"):
-        storage.reset()
 
 
 class FakeRepository:
@@ -76,6 +70,7 @@ def settings() -> Settings:
         ),
         database=DatabaseConfig(echo=False),
         security=SecurityConfig(jwt_algorithm="HS256"),
+        auth=AuthConfig(),
         cors=CorsConfig(
             allow_origins=["http://localhost:8080"],
             allow_credentials=True,
@@ -89,6 +84,7 @@ def settings() -> Settings:
             request_duration_buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0],
         ),
         logging=LoggingConfig(level="INFO"),
+        sharding=ShardingConfig(),
         env=EnvSettings(
             database_url="sqlite+aiosqlite:///:memory:",
             jwt_secret_key="test-secret-key-with-32-plus-chars",

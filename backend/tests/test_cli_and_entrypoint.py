@@ -78,7 +78,7 @@ async def test_run_action_minify_echoes_short_url(monkeypatch) -> None:
             return False
 
     monkeypatch.setattr(cli_main, "init_db", lambda: _completed_awaitable())
-    monkeypatch.setattr(cli_main, "AsyncSessionLocal", lambda: FakeSessionContext())
+    monkeypatch.setattr(cli_main, "WriteSessionLocal", lambda: FakeSessionContext())
     monkeypatch.setattr(cli_main, "UrlRepository", lambda session: object())
     monkeypatch.setattr(cli_main, "UrlService", FakeService)
     monkeypatch.setattr(cli_main.typer, "echo", outputs.append)
@@ -110,7 +110,7 @@ async def test_run_action_expand_echoes_message_when_missing(monkeypatch) -> Non
             return False
 
     monkeypatch.setattr(cli_main, "init_db", lambda: _completed_awaitable())
-    monkeypatch.setattr(cli_main, "AsyncSessionLocal", lambda: FakeSessionContext())
+    monkeypatch.setattr(cli_main, "WriteSessionLocal", lambda: FakeSessionContext())
     monkeypatch.setattr(cli_main, "UrlRepository", lambda session: object())
     monkeypatch.setattr(cli_main, "UrlService", FakeService)
     monkeypatch.setattr(cli_main.typer, "echo", outputs.append)

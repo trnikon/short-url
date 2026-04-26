@@ -60,6 +60,29 @@ DB_ROLLBACKS_TOTAL = Counter(
     "Database rollbacks triggered by application errors.",
 )
 
+REPLICA_QUERIES_TOTAL = Counter(
+    "url_shortener_replica_queries_total",
+    "Read queries routed to replica vs primary fallback.",
+    labelnames=("target",),
+)
+
+ANALYTICS_EVENTS_TOTAL = Counter(
+    "url_shortener_analytics_events_total",
+    "Analytics events emitted by the application.",
+    labelnames=("event_type",),
+)
+
+ANALYTICS_QUEUE_SIZE = Gauge(
+    "url_shortener_analytics_queue_size",
+    "Current number of analytics events waiting in the Redis queue.",
+)
+
+SHARD_OPERATIONS_TOTAL = Counter(
+    "url_shortener_shard_operations_total",
+    "Database operations broken down by shard and type.",
+    labelnames=("shard_id", "operation"),
+)
+
 
 def metrics_response() -> tuple[bytes, str]:
     return generate_latest(), CONTENT_TYPE_LATEST

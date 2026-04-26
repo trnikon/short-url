@@ -10,7 +10,7 @@ from backend.config.settings import get_settings
 from backend.infrastructure.cache.client import get_redis
 from backend.infrastructure.cache.url_cache import UrlCache
 from backend.infrastructure.db.repository import UrlRepository
-from backend.infrastructure.db.session import get_db_session
+from backend.infrastructure.db.session import get_write_session
 from backend.infrastructure.observability.logging import get_logger
 
 
@@ -26,7 +26,7 @@ def get_url_cache() -> UrlCache | None:
 
 
 def get_url_service(
-    session: AsyncSession = Depends(get_db_session),
+    session: AsyncSession = Depends(get_write_session),
     cache: UrlCache | None = Depends(get_url_cache),
 ) -> UrlService:
     settings = get_settings()
@@ -47,7 +47,7 @@ def get_current_admin(
     auth_service: AuthService = Depends(get_auth_service),
 ) -> dict:
     header_token = credentials.credentials if credentials is not None else None
-    cookie_token = request.cookies.get(auth_service.settings.security.auth_cookie_name)
+    cookie_token = request.cookies.get(auth_service.settings.auth.cookie_name)
     token = header_token or cookie_token
 
     if token is None:

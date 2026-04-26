@@ -8,7 +8,7 @@ import typer
 from backend.application.services import UrlService
 from backend.config.settings import get_settings
 from backend.infrastructure.db.repository import UrlRepository
-from backend.infrastructure.db.session import AsyncSessionLocal, init_db
+from backend.infrastructure.db.session import WriteSessionLocal, init_db
 
 app = typer.Typer(add_completion=False)
 
@@ -31,7 +31,7 @@ def run(
 
 async def _run_action(minify: str | None, expand: str | None) -> None:
     await init_db()
-    async with AsyncSessionLocal() as session:
+    async with WriteSessionLocal() as session:
         service = UrlService(settings=get_settings(), repository=UrlRepository(session))
 
         if minify:
