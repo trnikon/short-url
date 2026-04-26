@@ -4,7 +4,7 @@ import hashlib
 import string
 from collections.abc import Awaitable
 from datetime import datetime, timedelta, timezone
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 from urllib.parse import urlparse, urlunparse
 
 from backend.application.dto import ExpandResult, ShortenResult, UrlListItem
@@ -15,6 +15,9 @@ from backend.infrastructure.observability.metrics import (
     URL_EXPIRE_OPERATIONS_TOTAL,
     URL_SHORTEN_OPERATIONS_TOTAL,
 )
+
+if TYPE_CHECKING:
+    from backend.infrastructure.cache.url_cache import UrlCache
 
 
 class UrlRepositoryProtocol(Protocol):
@@ -32,9 +35,15 @@ class UrlRepositoryProtocol(Protocol):
 class UrlService:
     _alphabet = string.digits + string.ascii_letters
 
-    def __init__(self, settings: Settings, repository: UrlRepositoryProtocol) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        repository: UrlRepositoryProtocol,
+        cache: UrlCache | None = None,
+    ) -> None:
         self.settings = settings
         self.repository = repository
+        self.cache = cache
 
     def _short_url(self, code: str) -> str:
         return f"{self.settings.app.base_url.rstrip('/')}/{code}"
@@ -102,13 +111,55 @@ class UrlService:
             return "expired"
         return "active"
 
+    # ------------------------------------------------------------------
+    # Helpers for cache serialisation
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _remaining_ttl(expires_at: datetime, now: datetime) -> int:
+        """Seconds until the URL expires; clamped to 0 if already past."""
+        delta = expires_at.astimezone(timezone.utc) - now
+        return max(0, int(delta.total_seconds()))
+
+    @staticmethod
+    def _model_to_cache_dict(model: UrlModel) -> dict:
+        return {
+            "original_url": model.original_url,
+            "code": model.code,
+            "expires_at": model.expires_at.isoformat(),
+            "manual_expired_at": model.manual_expired_at.isoformat() if model.manual_expired_at else None,
+        }
+
+    # ------------------------------------------------------------------
+    # Public service methods
+    # ------------------------------------------------------------------
+
     async def shorten(self, original_url: str) -> ShortenResult:
         now = datetime.now(timezone.utc)
         normalized_url = self.normalize_url(original_url)
 
+        # --- cache check ---
+        if self.cache:
+            cached = await self.cache.get_active_by_url(normalized_url)
+            if cached is not None:
+                URL_SHORTEN_OPERATIONS_TOTAL.labels(result="reused").inc()
+                return ShortenResult(
+                    original_url=cached["original_url"],
+                    code=cached["code"],
+                    short_url=self._short_url(cached["code"]),
+                    expires_at=datetime.fromisoformat(cached["expires_at"]),
+                    status="active",
+                )
+
+        # --- database check ---
         active = await self.repository.get_active_by_original_url(normalized_url, now)
         if active:
             URL_SHORTEN_OPERATIONS_TOTAL.labels(result="reused").inc()
+            if self.cache:
+                ttl = self._remaining_ttl(active.expires_at, now)
+                data = self._model_to_cache_dict(active)
+                await self.cache.set_active_by_url(normalized_url, data, ttl)
+                await self.cache.set_by_code(active.code, data, ttl)
             return ShortenResult(
                 original_url=active.original_url,
                 code=active.code,
@@ -131,6 +182,12 @@ class UrlService:
         await self.repository.commit()
         URL_SHORTEN_OPERATIONS_TOTAL.labels(result="created").inc()
 
+        if self.cache:
+            ttl = self._remaining_ttl(expires_at, now)
+            data = self._model_to_cache_dict(model)
+            await self.cache.set_active_by_url(normalized_url, data, ttl)
+            await self.cache.set_by_code(code, data, ttl)
+
         return ShortenResult(
             original_url=model.original_url,
             code=model.code,
@@ -141,25 +198,43 @@ class UrlService:
 
     async def expand(self, code: str) -> ExpandResult:
         now = datetime.now(timezone.utc)
+
+        # --- cache check ---
+        if self.cache:
+            cached = await self.cache.get_by_code(code)
+            if cached is not None:
+                manual_expired_at = (
+                    datetime.fromisoformat(cached["manual_expired_at"])
+                    if cached.get("manual_expired_at")
+                    else None
+                )
+                expires_at = datetime.fromisoformat(cached["expires_at"])
+                expires_at_utc = self._as_utc(expires_at)
+                if manual_expired_at is not None or (expires_at_utc is not None and expires_at_utc <= now):
+                    URL_EXPAND_OPERATIONS_TOTAL.labels(result="expired").inc()
+                    return ExpandResult(found=True, expired=True, original_url=None, message="Short URL is expired.")
+                URL_EXPAND_OPERATIONS_TOTAL.labels(result="resolved").inc()
+                return ExpandResult(
+                    found=True,
+                    expired=False,
+                    original_url=cached["original_url"],
+                    message="Short URL resolved.",
+                )
+
+        # --- database check ---
         url_model = await self.repository.get_by_code(code)
 
         if not url_model:
             URL_EXPAND_OPERATIONS_TOTAL.labels(result="not_found").inc()
-            return ExpandResult(
-                found=False,
-                expired=False,
-                original_url=None,
-                message="Short URL not found.",
-            )
+            return ExpandResult(found=False, expired=False, original_url=None, message="Short URL not found.")
 
         if self._status(url_model, now) == "expired":
             URL_EXPAND_OPERATIONS_TOTAL.labels(result="expired").inc()
-            return ExpandResult(
-                found=True,
-                expired=True,
-                original_url=None,
-                message="Short URL is expired.",
-            )
+            return ExpandResult(found=True, expired=True, original_url=None, message="Short URL is expired.")
+
+        if self.cache:
+            ttl = self._remaining_ttl(url_model.expires_at, now)
+            await self.cache.set_by_code(code, self._model_to_cache_dict(url_model), ttl)
 
         URL_EXPAND_OPERATIONS_TOTAL.labels(result="resolved").inc()
         return ExpandResult(
@@ -193,6 +268,10 @@ class UrlService:
         row.manual_expired_at = now
         await self.repository.commit()
         URL_EXPIRE_OPERATIONS_TOTAL.labels(result="expired").inc()
+
+        if self.cache:
+            await self.cache.invalidate_code(code)
+            await self.cache.invalidate_active(row.original_url)
 
         return UrlListItem(
             original_url=row.original_url,

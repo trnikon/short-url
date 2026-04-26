@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.application.security import AuthService
 from backend.application.services import UrlService
 from backend.config.settings import get_settings
+from backend.infrastructure.cache.client import get_redis
+from backend.infrastructure.cache.url_cache import UrlCache
 from backend.infrastructure.db.repository import UrlRepository
 from backend.infrastructure.db.session import get_db_session
 from backend.infrastructure.observability.logging import get_logger
@@ -15,10 +17,21 @@ from backend.infrastructure.observability.logging import get_logger
 logger = get_logger(__name__)
 
 
-def get_url_service(session: AsyncSession = Depends(get_db_session)) -> UrlService:
+def get_url_cache() -> UrlCache | None:
+    """Return a UrlCache backed by the module-level Redis client, or None."""
+    redis = get_redis()
+    if redis is None:
+        return None
+    return UrlCache(redis)
+
+
+def get_url_service(
+    session: AsyncSession = Depends(get_db_session),
+    cache: UrlCache | None = Depends(get_url_cache),
+) -> UrlService:
     settings = get_settings()
     repository = UrlRepository(session)
-    return UrlService(settings=settings, repository=repository)
+    return UrlService(settings=settings, repository=repository, cache=cache)
 
 
 def get_auth_service() -> AuthService:

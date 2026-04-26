@@ -12,7 +12,25 @@ from backend.infrastructure.observability.metrics import DB_ROLLBACKS_TOTAL, DB_
 
 settings = get_settings()
 logger = get_logger(__name__)
-engine = create_async_engine(settings.env.database_url, echo=settings.database.echo, future=True)
+
+
+def _build_engine_kwargs() -> dict:
+    kwargs: dict = {"echo": settings.database.echo, "future": True}
+    # aiosqlite uses a StaticPool and does not support the connection-pool
+    # settings that asyncpg exposes; skip them for SQLite (used in tests).
+    if "sqlite" not in settings.env.database_url:
+        kwargs.update(
+            {
+                "pool_size": settings.database.pool_size,
+                "max_overflow": settings.database.max_overflow,
+                "pool_timeout": settings.database.pool_timeout,
+                "pool_pre_ping": settings.database.pool_pre_ping,
+            }
+        )
+    return kwargs
+
+
+engine = create_async_engine(settings.env.database_url, **_build_engine_kwargs())
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
 
 

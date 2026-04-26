@@ -232,7 +232,7 @@ async def test_login_rate_limit_returns_429(settings, stub_url_service) -> None:
     app.dependency_overrides[get_auth_service] = lambda: AuthService(settings)
 
     try:
-        transport = ASGITransport(app=app, client=("198.51.100.10", 12345))
+        transport = ASGITransport(app=app, client=("198.51.100.210", 12345))
         async with AsyncClient(transport=transport, base_url="http://testserver") as client:
             for _ in range(5):
                 response = await client.post(
@@ -257,7 +257,7 @@ async def test_shorten_rate_limit_returns_429(settings, stub_url_service) -> Non
     app.dependency_overrides[get_auth_service] = lambda: AuthService(settings)
 
     try:
-        transport = ASGITransport(app=app, client=("198.51.100.11", 12345))
+        transport = ASGITransport(app=app, client=("198.51.100.211", 12345))
         async with AsyncClient(transport=transport, base_url="http://testserver") as client:
             for index in range(30):
                 response = await client.post("/shorten", json={"url": f"https://example.com/path-{index}"})

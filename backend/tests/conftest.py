@@ -23,6 +23,16 @@ from backend.infrastructure.db.base import Base
 from backend.infrastructure.db.models import UrlModel
 
 
+@pytest.fixture(autouse=True)
+def reset_rate_limit_storage() -> None:
+    """Reset the shared in-memory rate-limit counter between tests so counts do not leak."""
+    from backend.interfaces.http.main import limiter  # noqa: PLC0415
+
+    storage = getattr(limiter, "_storage", None)
+    if storage is not None and hasattr(storage, "reset"):
+        storage.reset()
+
+
 class FakeRepository:
     def __init__(self) -> None:
         self.rows: list[UrlModel] = []

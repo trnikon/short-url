@@ -9,13 +9,21 @@ app:
 
 database:
   echo: false
+  pool_size: 10
+  max_overflow: 20
+  pool_timeout: 30
+  pool_pre_ping: true
 
 security:
   jwt_algorithm: "HS256"
-  auth_cookie_name: "url_shortener_session"
-  auth_cookie_secure: false
-  auth_cookie_samesite: "lax"
-  auth_cookie_max_age_seconds: 7200
+
+auth:
+  algorithm: "HS256"
+  cookie_name: "url_shortener_session"
+  cookie_secure: false
+  cookie_samesite: "lax"
+  cookie_max_age_seconds: 7200
+  password_hash_algorithm: "argon2"
 
 cors:
   allow_origins:
@@ -29,7 +37,12 @@ cors:
 
 rate_limit:
   login: "5/minute"
+  register: "3/minute"
   shorten: "30/minute"
+  shorten_admin: "100/minute"
+  shorten_user: "50/minute"
+  shorten_anonymous: "10/minute"
+  expand: "unlimited"
 
 observability:
   metrics_enabled: true

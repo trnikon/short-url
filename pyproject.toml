@@ -19,7 +19,9 @@ dependencies = [
   "prometheus-client>=0.21.0",
   "pyjwt>=2.10.0",
   "slowapi>=0.1.9",
-  "typer>=0.15.0"
+  "typer>=0.15.0",
+  "redis>=5.0.0",
+  "argon2-cffi>=23.1.0"
 ]
 
 [project.optional-dependencies]

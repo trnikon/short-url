@@ -20,19 +20,33 @@ class AppConfig(BaseModel):
 
 class DatabaseConfig(BaseModel):
     echo: bool = False
+    pool_size: int = Field(default=10, ge=1)
+    max_overflow: int = Field(default=20, ge=0)
+    pool_timeout: int = Field(default=30, ge=1)
+    pool_pre_ping: bool = True
 
 
 class SecurityConfig(BaseModel):
     jwt_algorithm: str = "HS256"
-    auth_cookie_name: str = "url_shortener_session"
-    auth_cookie_secure: bool = False
-    auth_cookie_samesite: str = "lax"
-    auth_cookie_max_age_seconds: int = Field(default=7200, gt=0)
 
 
 class RateLimitConfig(BaseModel):
     login: str = "5/minute"
+    register: str = "3/minute"
     shorten: str = "30/minute"
+    shorten_admin: str = "100/minute"
+    shorten_user: str = "50/minute"
+    shorten_anonymous: str = "10/minute"
+    expand: str = "unlimited"
+
+
+class AuthConfig(BaseModel):
+    algorithm: str = "HS256"
+    cookie_name: str = "url_shortener_session"
+    cookie_secure: bool = False
+    cookie_samesite: str = "lax"
+    cookie_max_age_seconds: int = Field(default=7200, gt=0)
+    password_hash_algorithm: str = "argon2"
 
 
 class CorsConfig(BaseModel):
@@ -65,6 +79,7 @@ class YamlConfig(BaseModel):
     app: AppConfig
     database: DatabaseConfig
     security: SecurityConfig
+    auth: AuthConfig
     cors: CorsConfig
     rate_limit: RateLimitConfig
     observability: ObservabilityConfig
@@ -78,12 +93,14 @@ class EnvSettings(BaseSettings):
     jwt_secret_key: str = "dev-secret-key"
     admin_username: str = "admin"
     admin_password: str = "admin123"
+    redis_url: str = ""
 
 
 class Settings(BaseModel):
     app: AppConfig
     database: DatabaseConfig
     security: SecurityConfig
+    auth: AuthConfig
     cors: CorsConfig
     rate_limit: RateLimitConfig
     observability: ObservabilityConfig
@@ -111,6 +128,7 @@ def get_settings() -> Settings:
         app=yaml_config.app,
         database=yaml_config.database,
         security=yaml_config.security,
+        auth=yaml_config.auth,
         cors=yaml_config.cors,
         rate_limit=yaml_config.rate_limit,
         observability=yaml_config.observability,

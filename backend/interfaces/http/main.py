@@ -8,14 +8,16 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.middleware import SlowAPIMiddleware
 from slowapi.util import get_remote_address
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.application.security import AuthService
 from backend.application.security import warn_if_using_insecure_defaults
 from backend.application.services import UrlService
 from backend.config.settings import get_settings
-from backend.infrastructure.db.session import init_db
+from backend.infrastructure.cache.client import close_redis, get_redis, init_redis
+from backend.infrastructure.db.session import get_db_session, init_db
 from backend.infrastructure.observability.logging import configure_logging, get_logger
 from backend.infrastructure.observability.metrics import (
     HTTP_EXCEPTIONS_TOTAL,
@@ -27,20 +29,29 @@ from backend.infrastructure.observability.metrics import (
 )
 from backend.interfaces.http.dependencies import get_auth_service, get_current_admin, get_url_service
 from backend.interfaces.http.schemas import ExpandResponse, LoginRequest, LoginResponse, ShortenRequest, UrlResponse
+from backend.interfaces.http.v1.routes import router as v1_router
 
 settings = get_settings()
 configure_logging(settings)
 logger = get_logger(__name__)
-limiter = Limiter(key_func=get_remote_address)
+
+# Use Redis as the rate-limit store when configured so all replicas share one
+# counter per client IP.  Falls back to in-memory storage when redis_url is empty.
+_limiter_kwargs: dict = {"key_func": get_remote_address}
+if settings.env.redis_url:
+    _limiter_kwargs["storage_uri"] = settings.env.redis_url
+limiter = Limiter(**_limiter_kwargs)
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     await on_startup()
     yield
+    await on_shutdown()
 
 
 app = FastAPI(title=settings.app.name, lifespan=lifespan)
+app.include_router(v1_router)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
 app.add_middleware(
@@ -50,7 +61,6 @@ app.add_middleware(
     allow_methods=settings.cors.allow_methods,
     allow_headers=settings.cors.allow_headers,
 )
-app.add_middleware(SlowAPIMiddleware)
 
 
 @app.middleware("http")
@@ -81,6 +91,38 @@ async def on_startup() -> None:
     logger.info("Starting application and initializing database schema")
     warn_if_using_insecure_defaults(settings)
     await init_db()
+    init_redis()
+
+
+async def on_shutdown() -> None:
+    logger.info("Shutting down – closing Redis client")
+    await close_redis()
+
+
+@app.get("/healthz", include_in_schema=False)
+async def healthz(session: AsyncSession = Depends(get_db_session)) -> dict:
+    """Liveness / readiness probe.  Returns 200 when DB and Redis are reachable."""
+    errors: list[str] = []
+
+    try:
+        await session.execute(text("SELECT 1"))
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"database: {exc}")
+
+    redis = get_redis()
+    if redis is not None:
+        try:
+            await redis.ping()
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"redis: {exc}")
+
+    if errors:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "unhealthy", "errors": errors},
+        )
+
+    return {"status": "ok", "redis": redis is not None}
 
 
 @app.get(settings.observability.metrics_path, include_in_schema=False)
@@ -94,7 +136,7 @@ async def prometheus_metrics() -> Response:
 
 @app.post("/auth/logout")
 async def logout(response: Response) -> dict[str, str]:
-    response.delete_cookie(key=settings.security.auth_cookie_name, path="/")
+    response.delete_cookie(key=settings.auth.cookie_name, path="/")
     return {"message": "Logged out."}
 
 
@@ -106,12 +148,12 @@ async def login(request: Request, payload: LoginRequest, response: Response, aut
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
 
     response.set_cookie(
-        key=settings.security.auth_cookie_name,
+        key=settings.auth.cookie_name,
         value=token,
         httponly=True,
-        secure=settings.security.auth_cookie_secure,
-        samesite=cast(Literal["lax", "strict", "none"], settings.security.auth_cookie_samesite),
-        max_age=settings.security.auth_cookie_max_age_seconds,
+        secure=settings.auth.cookie_secure,
+        samesite=cast(Literal["lax", "strict", "none"], settings.auth.cookie_samesite),
+        max_age=settings.auth.cookie_max_age_seconds,
         path="/",
     )
     return LoginResponse(access_token=token)

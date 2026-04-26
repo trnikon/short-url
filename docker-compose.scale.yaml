@@ -1,0 +1,38 @@
+# docker-compose.scale.yaml
+#
+# Compose override for horizontal backend scaling.
+# Layer on top of the base compose file:
+#
+#   docker compose -f docker-compose.yaml -f docker-compose.scale.yaml \
+#     up --build --scale backend=3
+#
+# What this override does
+# -----------------------
+# 1. Adds an NGINX service that listens on port 8000 and proxies to all
+#    backend replicas using Docker's internal DNS round-robin.
+# 2. Removes the host-port binding from the backend service so the replicas
+#    are no longer directly reachable from the host (NGINX is the ingress).
+#
+# Prerequisites
+# -------------
+# Phase 1 (Redis) must be in place.  All replicas share one rate-limit counter
+# per client IP via Redis, so limits behave correctly regardless of replica count.
+
+services:
+
+  # Remove the direct backend port so replicas don't fight over port 8000.
+  backend:
+    ports: !reset []
+
+  # NGINX ingress – exposes port 8000 on the host and distributes requests
+  # across all backend replicas discovered through Docker's internal DNS.
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      - backend
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8000:80"
+    restart: unless-stopped
+
