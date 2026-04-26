@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.config.settings import get_settings
 from backend.application.security import AuthService
 from backend.application.user_service import UserService
+from backend.application.analytics_service import AnalyticsService
 from backend.infrastructure.db.session import get_db_session
 from backend.infrastructure.db.user_repository import UserRepository
-from backend.infrastructure.cache.client import get_redis
+from backend.infrastructure.cache.client import get_redis, get_event_queue
 from backend.infrastructure.rate_limiting.distributed_limiter import DistributedRateLimiter
 
 if TYPE_CHECKING:
@@ -45,6 +46,12 @@ async def get_auth_service() -> AuthService:
 async def get_user_service(auth_service: AuthService = Depends(get_auth_service)) -> UserService:
     """Get the user service."""
     return UserService(auth_service)
+
+
+async def get_analytics_service() -> AnalyticsService:
+    """Get the analytics service."""
+    event_queue = get_event_queue()
+    return AnalyticsService(event_queue)
 
 
 async def get_current_user_optional(request: "Request") -> dict | None:

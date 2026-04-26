@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from backend.application.security import AuthService
 from backend.application.services import UrlService
 from backend.application.user_service import UserService
+from backend.application.analytics_service import AnalyticsService
 from backend.config.settings import get_settings
 from backend.infrastructure.db.user_repository import UserRepository
 from backend.infrastructure.rate_limiting.distributed_limiter import DistributedRateLimiter
@@ -18,6 +19,7 @@ from backend.interfaces.http.v1.dependencies import (
     get_url_service,
     get_user_repository,
     get_user_service,
+    get_analytics_service,
     require_role,
 )
 from backend.infrastructure.observability.logging import get_logger
@@ -176,13 +178,31 @@ async def shorten_v1(
 
 
 @router.get("/urls/expand/{code}", response_model=ExpandResponse)
-async def expand_v1(code: str, service: UrlService = Depends(get_url_service)) -> ExpandResponse:
+async def expand_v1(
+    code: str,
+    request: Request,
+    service: UrlService = Depends(get_url_service),
+    analytics_service: AnalyticsService = Depends(get_analytics_service),
+) -> ExpandResponse:
     """
     Expand a short URL. No rate limiting (read operation).
+    Tracks analytics event for successful expansions.
     """
     result = await service.expand(code)
     if not result.found or result.expired:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=result.message)
+
+    # Track analytics event
+    client_ip = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+    referrer = request.headers.get("referer")
+    
+    await analytics_service.track_expand_event(
+        url_code=code,
+        referrer=referrer,
+        user_agent=user_agent,
+        ip_address=client_ip,
+    )
 
     return ExpandResponse(original_url=result.original_url or "", message=result.message)
 
