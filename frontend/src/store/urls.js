@@ -13,7 +13,7 @@ export const useUrlStore = defineStore('urls', {
       this.loading = true;
       this.error = '';
       try {
-        const { data } = await api.get('/urls');
+        const { data } = await api.get('/api/v1/urls');
         this.items = data;
       } catch (error) {
         this.error = error.response?.data?.detail || 'Failed to fetch URLs';
@@ -30,7 +30,7 @@ export const useUrlStore = defineStore('urls', {
       this.feedback = '';
       this.error = '';
       try {
-        await api.post('/shorten', { url });
+        await api.post('/api/v1/urls/shorten', { url });
         await this.fetchUrls();
         this.feedback = 'URL shortened successfully.';
       } catch (error) {
@@ -41,7 +41,7 @@ export const useUrlStore = defineStore('urls', {
       this.feedback = '';
       this.error = '';
       try {
-        await api.delete(`/urls/${code}`);
+        await api.delete(`/api/v1/urls/${code}`);
         await this.fetchUrls();
         this.feedback = 'URL expired and list refreshed.';
       } catch (error) {

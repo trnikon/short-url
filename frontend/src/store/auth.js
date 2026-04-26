@@ -13,7 +13,7 @@ export const useAuthStore = defineStore('auth', {
     async login(username, password) {
       this.error = '';
       try {
-        await api.post('/auth/login', { username, password });
+        await api.post('/api/v1/auth/login', { username, password });
         this.authenticated = true;
         sessionStorage.setItem('authenticated', 'true');
         sessionStorage.setItem('username', username);
@@ -25,7 +25,7 @@ export const useAuthStore = defineStore('auth', {
     },
     async logout() {
       try {
-        await api.post('/auth/logout');
+        await api.post('/api/v1/auth/logout');
       } finally {
         this.authenticated = false;
         sessionStorage.removeItem('authenticated');
