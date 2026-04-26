@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "url-shortener"
+version = "0.1.0"
+description = "Async URL shortener with FastAPI, SQLAlchemy, and Vue dashboard"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.32.0",
+  "sqlalchemy>=2.0.36",
+  "asyncpg>=0.30.0",
+  "pydantic>=2.10.0",
+  "pydantic-settings>=2.6.1",
+  "PyYAML>=6.0.2",
+  "prometheus-client>=0.21.0",
+  "pyjwt>=2.10.0",
+  "slowapi>=0.1.9",
+  "typer>=0.15.0"
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0",
+  "pytest-asyncio>=0.24.0",
+  "pytest-cov>=6.0.0",
+  "httpx>=0.28.0",
+  "aiosqlite>=0.20.0"
+]
+
+[project.scripts]
+shortener-cli = "backend.interfaces.cli.main:app"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["backend*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["backend/tests"]
+
+[tool.coverage.run]
+source = ["backend"]
+branch = true
+omit = ["backend/tests/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+

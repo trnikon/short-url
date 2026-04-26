@@ -1,0 +1,41 @@
+app:
+  name: "URL Shortener"
+  host: "0.0.0.0"
+  port: 8000
+  base_url: "http://localhost:8000"
+  default_ttl_hours: 24
+  code_length: 6
+  jwt_exp_minutes: 120
+
+database:
+  echo: false
+
+security:
+  jwt_algorithm: "HS256"
+  auth_cookie_name: "url_shortener_session"
+  auth_cookie_secure: false
+  auth_cookie_samesite: "lax"
+  auth_cookie_max_age_seconds: 7200
+
+cors:
+  allow_origins:
+    - "http://localhost:8080"
+    - "http://127.0.0.1:8080"
+    - "http://localhost:3000"
+    - "http://127.0.0.1:3000"
+  allow_credentials: true
+  allow_methods: ["GET", "POST", "DELETE", "OPTIONS"]
+  allow_headers: ["Authorization", "Content-Type"]
+
+rate_limit:
+  login: "5/minute"
+  shorten: "30/minute"
+
+observability:
+  metrics_enabled: true
+  metrics_path: "/metrics"
+  request_duration_buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]
+
+logging:
+  level: "INFO"
+
