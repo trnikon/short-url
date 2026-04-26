@@ -14,12 +14,15 @@ Async URL shortener with FastAPI, SQLAlchemy (async), PostgreSQL, Typer CLI, and
 
 ## Backend endpoints
 
-- `POST /auth/login`
-- `POST /auth/logout`
-- `POST /shorten`
-- `GET /expand/{code}`
-- `GET /urls` (auth required)
-- `DELETE /urls/{code}` (auth required)
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/logout`
+- `POST /api/v1/auth/register`
+- `POST /api/v1/urls/shorten`
+- `GET /api/v1/urls/expand/{code}`
+- `GET /api/v1/urls` (admin auth required)
+- `DELETE /api/v1/urls/{code}` (admin auth required)
+- `GET /api/v1/health`
+- `GET /api/v1/shards` (admin auth required)
 - `GET /metrics` (Prometheus scrape endpoint)
 
 ## CLI
@@ -65,7 +68,7 @@ Base62 is used because short URLs need to remain URL-friendly without extra esca
 
 - In the current setup there is no direct route conflict because the frontend runs on port `8080` and the backend API runs on port `8000`.
 - Frontend routes are `/` and `/login`.
-- Backend routes are namespaced under `/auth`, `/shorten`, `/expand/{code}`, `/urls`, and `/metrics`.
+- Backend routes are namespaced under `/api/v1/...` plus the non-versioned infrastructure endpoints `/metrics` and `/healthz`.
 - If you later place both behind the same origin, consider keeping API routes under an explicit `/api` prefix or configuring a reverse proxy carefully.
 
 ## Seed demo data
@@ -76,11 +79,69 @@ You can seed the configured database:
 python seed.py
 ```
 
+Generate a larger deterministic dataset for load testing and write a k6 fixture file:
+
+```powershell
+python seed.py --active-count 500 --output-file loadtests/seed-data.json
+```
+
 Or seed a temporary SQLite database explicitly:
 
 ```powershell
 python seed.py --database-url sqlite+aiosqlite:///C:/temp/url-shortener-seed.sqlite3
 ```
+
+`seed.py` now does three useful things for prototype testing:
+
+- ensures an admin user exists in `auth_users`
+- ensures active, expired, and manually expired URLs exist
+- optionally writes a JSON fixture with active short codes for k6
+
+## k6 load test
+
+The repository includes `loadtests/url-shortener.js`, an expand-heavy load test for the v1 API.
+
+1. Seed active URLs and write the fixture file:
+
+```powershell
+python seed.py --active-count 500 --output-file loadtests/seed-data.json
+```
+
+2. Start the backend:
+
+```powershell
+python main.py
+```
+
+3. Run k6 against the seeded dataset:
+
+```powershell
+k6 run loadtests/url-shortener.js
+```
+
+Useful overrides:
+
+```powershell
+$env:BASE_URL = "http://127.0.0.1:8000"
+$env:URL_FIXTURE = "loadtests/seed-data.json"
+$env:VUS = "25"
+$env:DURATION = "1m"
+k6 run loadtests/url-shortener.js
+```
+
+Optional mixed traffic with some `shorten` requests:
+
+```powershell
+$env:ENABLE_SHORTEN = "true"
+$env:SHORTEN_PERCENT = "5"
+k6 run loadtests/url-shortener.js
+```
+
+Notes:
+
+- default behavior is expand-heavy to avoid anonymous shorten rate limits dominating the results
+- the k6 script reads active short codes from the JSON fixture produced by `seed.py`
+- if `k6` is not installed locally, install it separately from the Python dependencies
 
 ## Backend demo script
 
