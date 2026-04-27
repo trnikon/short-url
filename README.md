@@ -245,7 +245,7 @@ python main.py
 ## Run tests
 
 ```powershell
-pytest
+pytest -q
 ```
 
 ## Frontend end-to-end tests
@@ -263,7 +263,7 @@ Run the Playwright suite:
 
 ```powershell
 Push-Location frontend
-npx playwright test
+npx playwright test --reporter=line
 Pop-Location
 ```
 
