@@ -75,7 +75,7 @@ def settings() -> Settings:
         rate_limit=RateLimitConfig(login="5/minute", shorten="30/minute"),
         observability=ObservabilityConfig(
             metrics_enabled=True,
-            metrics_path="/metrics",
+            metrics_path="/api/v1/metrics",
             request_duration_buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0],
         ),
         logging=LoggingConfig(level="INFO"),

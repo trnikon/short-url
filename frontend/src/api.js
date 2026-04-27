@@ -8,8 +8,13 @@ const apiBaseUrl = typeof process !== 'undefined' && process.env && process.env.
   ? process.env.API_BASE_URL
   : browserDefaultBaseUrl;
 
+const normalizedBaseUrl = apiBaseUrl.replace(/\/+$/, '');
+const versionedApiBaseUrl = /\/api\/v1$/.test(normalizedBaseUrl)
+  ? normalizedBaseUrl
+  : `${normalizedBaseUrl}/api/v1`;
+
 const api = axios.create({
-  baseURL: apiBaseUrl,
+  baseURL: versionedApiBaseUrl,
   withCredentials: true
 });
 

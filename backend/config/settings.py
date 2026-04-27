@@ -51,7 +51,7 @@ class CorsConfig(BaseModel):
 
 class ObservabilityConfig(BaseModel):
     metrics_enabled: bool = True
-    metrics_path: str = "/metrics"
+    metrics_path: str = "/api/v1/metrics"
     request_duration_buckets: list[float] = Field(
         default_factory=lambda: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0]
     )

@@ -14,13 +14,13 @@ Async URL shortener with FastAPI, SQLAlchemy (async), PostgreSQL, Typer CLI, and
 
 ## Backend endpoints
 
-- `POST /auth/login`
-- `POST /auth/logout`
-- `POST /shorten`
-- `GET /expand/{code}`
-- `GET /urls` (auth required)
-- `DELETE /urls/{code}` (auth required)
-- `GET /metrics` (Prometheus scrape endpoint)
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/logout`
+- `POST /api/v1/shorten`
+- `GET /api/v1/expand/{code}`
+- `GET /api/v1/urls` (auth required)
+- `DELETE /api/v1/urls/{code}` (auth required)
+- `GET /api/v1/metrics` (Prometheus scrape endpoint)
 
 ## CLI
 
@@ -32,12 +32,12 @@ If a code is expired or missing, expand returns a clear message.
 
 ## Observability
 
-- Prometheus-compatible metrics are exposed at `GET /metrics`.
+- Prometheus-compatible metrics are exposed at `GET /api/v1/metrics`.
 - HTTP request throughput, latency, in-flight requests, and exception counts are tracked.
 - Service-level counters track shorten, expand, expire, auth, and DB session activity.
 - Unhandled request failures and auth rejections are logged through the application logger.
 - Docker Compose includes a Prometheus server and a Grafana server.
-- Prometheus is configured from `monitoring/prometheus/prometheus.yml` and scrapes `backend:8000/metrics`.
+- Prometheus is configured from `monitoring/prometheus/prometheus.yml` and scrapes `backend:8000/api/v1/metrics`.
 - Grafana is preprovisioned with the Prometheus datasource and the `URL Shortener Overview` dashboard.
 - Grafana admin credentials come from `.env` / `.env.example`.
 - A sample standalone scrape configuration is also available in `prometheus.example.yml`.
@@ -48,8 +48,7 @@ If a code is expired or missing, expand returns a clear message.
 - Backend admin credentials are loaded from `.env`; the README does not assume any fixed password.
 - The backend now authenticates the dashboard primarily with an `HttpOnly` session cookie.
 - Login and shorten endpoints are rate-limited to reduce brute-force and abuse risk.
-- `GET /metrics` is intentionally scrapeable by Prometheus; if you deploy outside a trusted network, protect the backend with a reverse proxy, VPN, or network policy.
-- The frontend no longer stores the bearer token in `localStorage`; it relies on the secure session cookie set by the backend.
+- `GET /api/v1/metrics` is intentionally scrapeable by Prometheus; if you deploy outside a trusted network, protect the backend with a reverse proxy, VPN, or network policy.
 - Grafana and PostgreSQL credentials are now sourced from environment variables instead of hardcoded Compose values.
 
 ## Why Base62 instead of Base64 for short codes?
@@ -60,13 +59,6 @@ Base62 is used because short URLs need to remain URL-friendly without extra esca
 - Base64 commonly introduces `+`, `/`, and sometimes `=` padding.
 - Those Base64 characters are less convenient in path segments and can require encoding, escaping, or extra normalization.
 - Base62 is therefore a better fit for human-facing short URL codes even if Base64 is more common for binary encodings.
-
-## Routing note: Vue Router vs backend routes
-
-- In the current setup there is no direct route conflict because the frontend runs on port `8080` and the backend API runs on port `8000`.
-- Frontend routes are `/` and `/login`.
-- Backend routes are namespaced under `/auth`, `/shorten`, `/expand/{code}`, `/urls`, and `/metrics`.
-- If you later place both behind the same origin, consider keeping API routes under an explicit `/api` prefix or configuring a reverse proxy carefully.
 
 ## Seed demo data
 

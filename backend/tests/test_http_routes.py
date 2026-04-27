@@ -11,6 +11,8 @@ from backend.application.security import AuthService
 from backend.interfaces.http.dependencies import get_auth_service, get_current_admin, get_url_service
 from backend.interfaces.http.main import app, on_startup
 
+API_PREFIX = "/api/v1"
+
 
 class StubUrlService:
     def __init__(self) -> None:
@@ -92,7 +94,7 @@ async def test_startup_calls_init_db(monkeypatch) -> None:
 @pytest.mark.asyncio
 async def test_login_success(api_client, settings) -> None:
     response = await api_client.post(
-        "/auth/login",
+        f"{API_PREFIX}/auth/login",
         json={"username": settings.env.admin_username, "password": settings.env.admin_password},
     )
 
@@ -105,7 +107,7 @@ async def test_login_success(api_client, settings) -> None:
 
 @pytest.mark.asyncio
 async def test_login_failure(api_client) -> None:
-    response = await api_client.post("/auth/login", json={"username": "admin", "password": "wrong"})
+    response = await api_client.post(f"{API_PREFIX}/auth/login", json={"username": "admin", "password": "wrong"})
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid credentials"
@@ -113,7 +115,7 @@ async def test_login_failure(api_client) -> None:
 
 @pytest.mark.asyncio
 async def test_shorten_route_returns_url_response(api_client) -> None:
-    response = await api_client.post("/shorten", json={"url": "https://example.com/path?q=1"})
+    response = await api_client.post(f"{API_PREFIX}/shorten", json={"url": "https://example.com/path?q=1"})
 
     assert response.status_code == 200
     assert response.json()["code"] == "abc123"
@@ -121,7 +123,7 @@ async def test_shorten_route_returns_url_response(api_client) -> None:
 
 @pytest.mark.asyncio
 async def test_shorten_route_returns_validation_error_for_invalid_service_input(api_client) -> None:
-    response = await api_client.post("/shorten", json={"url": "https://broken.example"})
+    response = await api_client.post(f"{API_PREFIX}/shorten", json={"url": "https://broken.example"})
 
     assert response.status_code == 422
     assert response.json()["detail"] == "Broken URL input"
@@ -129,7 +131,7 @@ async def test_shorten_route_returns_validation_error_for_invalid_service_input(
 
 @pytest.mark.asyncio
 async def test_expand_route_returns_url(api_client) -> None:
-    response = await api_client.get("/expand/abc123")
+    response = await api_client.get(f"{API_PREFIX}/expand/abc123")
 
     assert response.status_code == 200
     assert response.json()["original_url"] == "https://example.com/path"
@@ -137,7 +139,7 @@ async def test_expand_route_returns_url(api_client) -> None:
 
 @pytest.mark.asyncio
 async def test_expand_route_returns_not_found_for_missing_code(api_client) -> None:
-    response = await api_client.get("/expand/missing")
+    response = await api_client.get(f"{API_PREFIX}/expand/missing")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Short URL not found."
@@ -145,7 +147,7 @@ async def test_expand_route_returns_not_found_for_missing_code(api_client) -> No
 
 @pytest.mark.asyncio
 async def test_expand_route_returns_not_found_for_expired_code(api_client) -> None:
-    response = await api_client.get("/expand/expired")
+    response = await api_client.get(f"{API_PREFIX}/expand/expired")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Short URL is expired."
@@ -153,7 +155,7 @@ async def test_expand_route_returns_not_found_for_expired_code(api_client) -> No
 
 @pytest.mark.asyncio
 async def test_list_urls_requires_auth(api_client) -> None:
-    response = await api_client.get("/urls")
+    response = await api_client.get(f"{API_PREFIX}/urls")
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Missing token"
@@ -162,7 +164,7 @@ async def test_list_urls_requires_auth(api_client) -> None:
 @pytest.mark.asyncio
 async def test_list_urls_returns_items_for_admin(api_client, settings) -> None:
     token = AuthService(settings).authenticate("admin", "admin123")
-    response = await api_client.get("/urls", headers={"Authorization": f"Bearer {token}"})
+    response = await api_client.get(f"{API_PREFIX}/urls", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 200
     assert response.json()[0]["status"] == "active"
@@ -171,12 +173,12 @@ async def test_list_urls_returns_items_for_admin(api_client, settings) -> None:
 @pytest.mark.asyncio
 async def test_list_urls_accepts_auth_cookie(api_client, settings) -> None:
     login_response = await api_client.post(
-        "/auth/login",
+        f"{API_PREFIX}/auth/login",
         json={"username": settings.env.admin_username, "password": settings.env.admin_password},
     )
 
     assert login_response.status_code == 200
-    response = await api_client.get("/urls")
+    response = await api_client.get(f"{API_PREFIX}/urls")
 
     assert response.status_code == 200
     assert response.json()[0]["status"] == "active"
@@ -185,7 +187,7 @@ async def test_list_urls_accepts_auth_cookie(api_client, settings) -> None:
 @pytest.mark.asyncio
 async def test_delete_url_returns_404_when_missing(api_client, settings) -> None:
     token = AuthService(settings).authenticate("admin", "admin123")
-    response = await api_client.delete("/urls/missing", headers={"Authorization": f"Bearer {token}"})
+    response = await api_client.delete(f"{API_PREFIX}/urls/missing", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Short URL not found."
@@ -194,7 +196,7 @@ async def test_delete_url_returns_404_when_missing(api_client, settings) -> None
 @pytest.mark.asyncio
 async def test_delete_url_returns_expired_item(api_client, settings) -> None:
     token = AuthService(settings).authenticate("admin", "admin123")
-    response = await api_client.delete("/urls/abc123", headers={"Authorization": f"Bearer {token}"})
+    response = await api_client.delete(f"{API_PREFIX}/urls/abc123", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 200
     assert response.json()["status"] == "expired"
@@ -203,16 +205,16 @@ async def test_delete_url_returns_expired_item(api_client, settings) -> None:
 @pytest.mark.asyncio
 async def test_logout_clears_auth_cookie(api_client, settings) -> None:
     login_response = await api_client.post(
-        "/auth/login",
+        f"{API_PREFIX}/auth/login",
         json={"username": settings.env.admin_username, "password": settings.env.admin_password},
     )
     assert login_response.status_code == 200
 
-    logout_response = await api_client.post("/auth/logout")
+    logout_response = await api_client.post(f"{API_PREFIX}/auth/logout")
     assert logout_response.status_code == 200
     assert settings.security.auth_cookie_name in logout_response.headers.get("set-cookie", "")
 
-    protected_response = await api_client.get("/urls")
+    protected_response = await api_client.get(f"{API_PREFIX}/urls")
     assert protected_response.status_code == 401
 
 
@@ -220,7 +222,7 @@ async def test_logout_clears_auth_cookie(api_client, settings) -> None:
 async def test_list_urls_with_override_admin_dependency(api_client) -> None:
     app.dependency_overrides[get_current_admin] = lambda: {"sub": "admin", "role": "admin"}
     try:
-        response = await api_client.get("/urls")
+        response = await api_client.get(f"{API_PREFIX}/urls")
         assert response.status_code == 200
     finally:
         app.dependency_overrides.pop(get_current_admin, None)
@@ -236,13 +238,13 @@ async def test_login_rate_limit_returns_429(settings, stub_url_service) -> None:
         async with AsyncClient(transport=transport, base_url="http://testserver") as client:
             for _ in range(5):
                 response = await client.post(
-                    "/auth/login",
+                    f"{API_PREFIX}/auth/login",
                     json={"username": settings.env.admin_username, "password": settings.env.admin_password},
                 )
                 assert response.status_code == 200
 
             limited = await client.post(
-                "/auth/login",
+                f"{API_PREFIX}/auth/login",
                 json={"username": settings.env.admin_username, "password": settings.env.admin_password},
             )
     finally:
@@ -260,10 +262,10 @@ async def test_shorten_rate_limit_returns_429(settings, stub_url_service) -> Non
         transport = ASGITransport(app=app, client=("198.51.100.11", 12345))
         async with AsyncClient(transport=transport, base_url="http://testserver") as client:
             for index in range(30):
-                response = await client.post("/shorten", json={"url": f"https://example.com/path-{index}"})
+                response = await client.post(f"{API_PREFIX}/shorten", json={"url": f"https://example.com/path-{index}"})
                 assert response.status_code == 200
 
-            limited = await client.post("/shorten", json={"url": "https://example.com/path-over-limit"})
+            limited = await client.post(f"{API_PREFIX}/shorten", json={"url": "https://example.com/path-over-limit"})
     finally:
         app.dependency_overrides.clear()
 

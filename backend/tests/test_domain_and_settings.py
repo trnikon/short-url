@@ -58,7 +58,7 @@ def test_get_settings_loads_yaml_and_env(monkeypatch) -> None:
     assert loaded.app.name == "URL Shortener"
     assert loaded.app.code_length == 6
     assert loaded.observability.metrics_enabled is True
-    assert loaded.observability.metrics_path == "/metrics"
+    assert loaded.observability.metrics_path == "/api/v1/metrics"
     assert loaded.observability.request_duration_buckets[-1] == 10.0
     assert loaded.logging.level == "INFO"
     assert "http://localhost:8080" in loaded.cors.allow_origins

@@ -15,7 +15,7 @@ module.exports = defineConfig({
   webServer: [
     {
       command: 'node ./playwright/start-backend.mjs',
-      url: 'http://127.0.0.1:8000/metrics',
+      url: 'http://127.0.0.1:8000/api/v1/metrics',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000
     },

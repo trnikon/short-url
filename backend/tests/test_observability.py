@@ -18,6 +18,8 @@ from backend.infrastructure.observability.metrics import (
 from backend.interfaces.http.dependencies import get_auth_service, get_url_service
 from backend.interfaces.http.main import app
 
+API_PREFIX = "/api/v1"
+
 
 class FailingUrlService:
     async def shorten(self, original_url: str):
@@ -152,17 +154,17 @@ async def test_metrics_endpoint_exposes_prometheus_data(settings) -> None:
     login_count_before = metric_value(
         HTTP_REQUESTS_TOTAL,
         "url_shortener_http_requests_total",
-        {"method": "POST", "route": "/auth/login", "status_code": "200"},
+        {"method": "POST", "route": f"{API_PREFIX}/auth/login", "status_code": "200"},
     )
 
     try:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://testserver") as client:
             login_response = await client.post(
-                "/auth/login",
+                f"{API_PREFIX}/auth/login",
                 json={"username": settings.env.admin_username, "password": settings.env.admin_password},
             )
-            metrics_response = await client.get("/metrics")
+            metrics_response = await client.get(f"{API_PREFIX}/metrics")
     finally:
         app.dependency_overrides.clear()
 
@@ -174,7 +176,7 @@ async def test_metrics_endpoint_exposes_prometheus_data(settings) -> None:
     assert metric_value(
         HTTP_REQUESTS_TOTAL,
         "url_shortener_http_requests_total",
-        {"method": "POST", "route": "/auth/login", "status_code": "200"},
+        {"method": "POST", "route": f"{API_PREFIX}/auth/login", "status_code": "200"},
     ) == login_count_before + 1
 
 
@@ -184,19 +186,19 @@ async def test_unhandled_errors_are_logged_and_counted(caplog) -> None:
     before_exceptions = metric_value(
         HTTP_EXCEPTIONS_TOTAL,
         "url_shortener_http_exceptions_total",
-        {"method": "POST", "route": "/shorten", "exception_type": "RuntimeError"},
+        {"method": "POST", "route": f"{API_PREFIX}/shorten", "exception_type": "RuntimeError"},
     )
     before_failed_requests = metric_value(
         HTTP_REQUESTS_TOTAL,
         "url_shortener_http_requests_total",
-        {"method": "POST", "route": "/shorten", "status_code": "500"},
+        {"method": "POST", "route": f"{API_PREFIX}/shorten", "status_code": "500"},
     )
 
     try:
         transport = ASGITransport(app=app, raise_app_exceptions=False)
         caplog.set_level(logging.ERROR)
         async with AsyncClient(transport=transport, base_url="http://testserver") as client:
-            response = await client.post("/shorten", json={"url": "https://example.com/path"})
+            response = await client.post(f"{API_PREFIX}/shorten", json={"url": "https://example.com/path"})
     finally:
         app.dependency_overrides.clear()
 
@@ -205,12 +207,12 @@ async def test_unhandled_errors_are_logged_and_counted(caplog) -> None:
     assert metric_value(
         HTTP_EXCEPTIONS_TOTAL,
         "url_shortener_http_exceptions_total",
-        {"method": "POST", "route": "/shorten", "exception_type": "RuntimeError"},
+        {"method": "POST", "route": f"{API_PREFIX}/shorten", "exception_type": "RuntimeError"},
     ) == before_exceptions + 1
     assert metric_value(
         HTTP_REQUESTS_TOTAL,
         "url_shortener_http_requests_total",
-        {"method": "POST", "route": "/shorten", "status_code": "500"},
+        {"method": "POST", "route": f"{API_PREFIX}/shorten", "status_code": "500"},
     ) == before_failed_requests + 1
 
 

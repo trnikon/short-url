@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from time import perf_counter
 from typing import Literal, cast
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -32,6 +32,7 @@ settings = get_settings()
 configure_logging(settings)
 logger = get_logger(__name__)
 limiter = Limiter(key_func=get_remote_address)
+API_V1_PREFIX = "/api/v1"
 
 
 @asynccontextmanager
@@ -41,6 +42,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title=settings.app.name, lifespan=lifespan)
+api_v1 = APIRouter(prefix=API_V1_PREFIX)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore[arg-type]
 app.add_middleware(
@@ -92,13 +94,13 @@ async def prometheus_metrics() -> Response:
     return Response(content=payload, media_type=content_type)
 
 
-@app.post("/auth/logout")
+@api_v1.post("/auth/logout")
 async def logout(response: Response) -> dict[str, str]:
     response.delete_cookie(key=settings.security.auth_cookie_name, path="/")
     return {"message": "Logged out."}
 
 
-@app.post("/auth/login", response_model=LoginResponse)
+@api_v1.post("/auth/login", response_model=LoginResponse)
 @limiter.limit(settings.rate_limit.login)
 async def login(request: Request, payload: LoginRequest, response: Response, auth_service: AuthService = Depends(get_auth_service)) -> LoginResponse:
     token = auth_service.authenticate(payload.username, payload.password)
@@ -117,7 +119,7 @@ async def login(request: Request, payload: LoginRequest, response: Response, aut
     return LoginResponse(access_token=token)
 
 
-@app.post("/shorten", response_model=UrlResponse)
+@api_v1.post("/shorten", response_model=UrlResponse)
 @limiter.limit(settings.rate_limit.shorten)
 async def shorten(request: Request, payload: ShortenRequest, service: UrlService = Depends(get_url_service)) -> UrlResponse:
     try:
@@ -127,7 +129,7 @@ async def shorten(request: Request, payload: ShortenRequest, service: UrlService
     return UrlResponse(**result.__dict__)
 
 
-@app.get("/expand/{code}", response_model=ExpandResponse)
+@api_v1.get("/expand/{code}", response_model=ExpandResponse)
 async def expand(code: str, service: UrlService = Depends(get_url_service)) -> ExpandResponse:
     result = await service.expand(code)
     if not result.found or result.expired:
@@ -136,16 +138,20 @@ async def expand(code: str, service: UrlService = Depends(get_url_service)) -> E
     return ExpandResponse(original_url=result.original_url or "", message=result.message)
 
 
-@app.get("/urls", response_model=list[UrlResponse], dependencies=[Depends(get_current_admin)])
+@api_v1.get("/urls", response_model=list[UrlResponse], dependencies=[Depends(get_current_admin)])
 async def list_urls(service: UrlService = Depends(get_url_service)) -> list[UrlResponse]:
     rows = await service.list_urls()
     return [UrlResponse(**row.__dict__) for row in rows]
 
 
-@app.delete("/urls/{code}", response_model=UrlResponse, dependencies=[Depends(get_current_admin)])
+@api_v1.delete("/urls/{code}", response_model=UrlResponse, dependencies=[Depends(get_current_admin)])
 async def expire_url(code: str, service: UrlService = Depends(get_url_service)) -> UrlResponse:
     result = await service.expire_url(code)
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Short URL not found.")
     return UrlResponse(**result.__dict__)
+
+
+app.include_router(api_v1)
+
 

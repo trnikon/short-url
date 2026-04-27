@@ -19,7 +19,7 @@ def make_request(cookies: dict[str, str] | None = None) -> Request:
         "type": "http",
         "headers": [],
         "method": "GET",
-        "path": "/urls",
+        "path": "/api/v1/urls",
         "client": ("127.0.0.1", 12345),
     }
     if cookies:
