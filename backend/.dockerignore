@@ -1,0 +1,36 @@
+# VCS and editor
+.git
+.gitignore
+.idea
+.vscode
+
+# Python env/cache/artifacts
+.venv
+venv
+__pycache__
+**/__pycache__
+*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+
+# Build/package artifacts
+build
+dist
+*.egg-info
+
+# Local environment/secrets
+.env
+.env.local
+.env.*.local
+
+# Logs and temp
+*.log
+tmp
+
+# Backend-only context exclusions
+tests
+
+

@@ -9,7 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from backend.application.dto import ExpandResult, ShortenResult, UrlListItem
 from backend.application.security import AuthService
 from backend.interfaces.http.dependencies import get_auth_service, get_current_admin, get_url_service
-from backend.interfaces.http.main import app, on_startup
+from backend.interfaces.http.main import app, limiter, on_startup
 
 API_PREFIX = "/api/v1"
 
@@ -230,6 +230,7 @@ async def test_list_urls_with_override_admin_dependency(api_client) -> None:
 
 @pytest.mark.asyncio
 async def test_login_rate_limit_returns_429(settings, stub_url_service) -> None:
+    limiter.reset()
     app.dependency_overrides[get_url_service] = lambda: stub_url_service
     app.dependency_overrides[get_auth_service] = lambda: AuthService(settings)
 
@@ -255,6 +256,7 @@ async def test_login_rate_limit_returns_429(settings, stub_url_service) -> None:
 
 @pytest.mark.asyncio
 async def test_shorten_rate_limit_returns_429(settings, stub_url_service) -> None:
+    limiter.reset()
     app.dependency_overrides[get_url_service] = lambda: stub_url_service
     app.dependency_overrides[get_auth_service] = lambda: AuthService(settings)
 
@@ -272,3 +274,25 @@ async def test_shorten_rate_limit_returns_429(settings, stub_url_service) -> Non
     assert limited.status_code == 429
 
 
+@pytest.mark.asyncio
+async def test_redirect_short_url_redirects_to_original(api_client) -> None:
+    response = await api_client.get("/abc123", follow_redirects=False)
+
+    assert response.status_code == 302
+    assert response.headers["location"] == "https://example.com/path"
+
+
+@pytest.mark.asyncio
+async def test_redirect_short_url_returns_404_for_missing_code(api_client) -> None:
+    response = await api_client.get("/missing")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Short URL not found."
+
+
+@pytest.mark.asyncio
+async def test_redirect_short_url_returns_404_for_expired_code(api_client) -> None:
+    response = await api_client.get("/expired")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Short URL is expired."

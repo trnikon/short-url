@@ -5,6 +5,7 @@ from time import perf_counter
 from typing import Literal, cast
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -150,6 +151,16 @@ async def expire_url(code: str, service: UrlService = Depends(get_url_service)) 
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Short URL not found.")
     return UrlResponse(**result.__dict__)
+
+
+@app.get("/{code}", include_in_schema=False)
+async def redirect_short_url(code: str, service: UrlService = Depends(get_url_service)) -> Response:
+    """Public endpoint to redirect shortened URLs to original URLs."""
+    result = await service.expand(code)
+    if not result.found or result.expired:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=result.message)
+
+    return RedirectResponse(url=result.original_url, status_code=status.HTTP_302_FOUND)
 
 
 app.include_router(api_v1)

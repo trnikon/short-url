@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "url-shortener"
 version = "0.1.0"
 description = "Async URL shortener with FastAPI, SQLAlchemy, and Vue dashboard"
-readme = "README.md"
+readme = { text = "Async URL shortener backend service", content-type = "text/plain" }
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115.0",
@@ -53,4 +53,5 @@ omit = ["backend/tests/*"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
+
 

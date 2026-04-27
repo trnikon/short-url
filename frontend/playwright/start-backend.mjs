@@ -13,9 +13,7 @@ rmSync(dbPath, { force: true });
 const env = {
   ...process.env,
   DATABASE_URL: `sqlite+aiosqlite:///${dbPath.replace(/\\/g, '/')}`,
-  JWT_SECRET_KEY: 'playwright-jwt-secret-key-with-at-least-32-characters',
-  ADMIN_USERNAME: 'admin',
-  ADMIN_PASSWORD: 'playwright-admin-password'
+  JWT_SECRET_KEY: 'playwright-jwt-secret-key-with-at-least-32-characters'
 };
 
 const child = spawn(

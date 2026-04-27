@@ -59,7 +59,7 @@ const expireNow = async (code) => {
           <thead>
             <tr class="border-b border-slate-200">
               <th class="p-2">Original URL</th>
-              <th class="p-2">Code</th>
+              <th class="p-2">Short URL</th>
               <th class="p-2">Expiry</th>
               <th class="p-2">Status</th>
               <th class="p-2">Action</th>
@@ -68,7 +68,7 @@ const expireNow = async (code) => {
           <tbody>
             <tr v-for="item in urlStore.items" :key="item.code" class="border-b border-slate-100">
               <td class="p-2">{{ item.original_url }}</td>
-              <td class="p-2">{{ item.code }}</td>
+              <td class="p-2">{{ item.short_url }}</td>
               <td class="p-2">{{ new Date(item.expires_at).toLocaleString() }}</td>
               <td class="p-2">
                 <span :class="item.status === 'active' ? 'text-green-600' : 'text-red-600'">{{ item.status }}</span>
